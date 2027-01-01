@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Návod – Domácí kasa</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  main { padding-bottom:40px; }
+  ol { padding-left:22px; } li { margin-top:8px; } li::marker { color:var(--accent); font-weight:700; }
+  dl.g { margin:0; } dl.g dt { font-weight:650; margin-top:12px; } dl.g dd { margin:0; color:var(--ink2); }
+  a { color:var(--accent); font-weight:600; }
+  .back { display:inline-block; padding:8px 0; }
+  #url { overflow-wrap:anywhere; }
+  @media print { .back { display:none; } .card { break-inside:avoid; padding:8px 0; } body,.card { background:#fff; color:#000; } }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">‹ Zpět do aplikace</a>
+  <h1>Domácí kasa: návod</h1>
+
+  <section class="card"><h2>1. Do telefonu</h2>
+    <p class="sub">Adresa aplikace: <b id="url">doplní se po zveřejnění na webu</b></p>
+    <dl class="g"><dt>Android</dt></dl>
+    <ol><li>Otevřete adresu v prohlížeči <b>Chrome</b>.</li>
+      <li>Klepněte na <b>⋮</b> vpravo nahoře.</li>
+      <li>Zvolte <b>Přidat na plochu</b> nebo <b>Nainstalovat aplikaci</b>.</li></ol>
+    <dl class="g"><dt>iPhone</dt></dl>
+    <ol><li>Otevřete adresu v <b>Safari</b>.</li>
+      <li>Klepněte na <b>Sdílet</b> (čtvereček se šipkou, může být schovaný pod <b>⋯</b>).</li>
+      <li>Zvolte <b>Přidat na plochu</b>.</li>
+      <li>Zapisujte až v aplikaci z plochy, ne v Safari.</li></ol>
+  </section>
+
+  <section class="card"><h2>2. Zápis</h2>
+    <ol><li>Klepněte na <b>+ Zapsat</b>.</li>
+      <li>Vyberte druh, napište částku a klepněte na kategorii.</li>
+      <li>Klepněte na <b>Uložit</b>.</li></ol>
+    <dl class="g"><dt>Výdaj</dt><dd>běžný nákup: potraviny, drogerie</dd>
+      <dt>Náklad</dt><dd>pravidelná platba: nájem, energie</dd>
+      <dt>Ztráta</dt><dd>pokuta, oprava, zkažené věci</dd>
+      <dt>Příjem</dt><dd>výplata, přídavky</dd></dl>
+    <p style="margin-top:12px"><b>Oprava:</b> klepněte na záznam, upravte ho nebo smažte.</p>
+  </section>
+
+  <section class="card"><h2>3. Kde co je</h2>
+    <dl class="g"><dt>Přehled</dt><dd>kolik za měsíc zůstalo a kam šly peníze</dd>
+      <dt>Záznamy</dt><dd>všechny zápisy po dnech a hledání</dd>
+      <dt>Grafy</dt><dd>porovnání týdnů, měsíců a kategorií</dd>
+      <dt>Více</dt><dd>měna, počáteční stav, kategorie a záloha</dd></dl>
+  </section>
+
+  <section class="card"><h2>4. Záloha jednou za měsíc</h2>
+    <p>Data jsou jen ve vašem telefonu. Klepněte na <b>Více → Uložit zálohu</b> a soubor si pošlete třeba e-mailem. V novém telefonu použijte <b>Načíst zálohu</b>.</p>
+  </section>
+</main>
+<script src="navod.js"></script>
+</body>
+</html>
