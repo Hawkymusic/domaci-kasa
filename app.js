@@ -68,9 +68,9 @@ function parseAmount(text) {
 
 /* ---------- Údaje ---------- */
 const cleanCat = c => c && typeof c.id === 'string' && Object.hasOwn(TYPES, c.type) && typeof c.name === 'string' && c.name.trim()
-  ? { id: c.id, type: c.type, icon: String(c.icon || '•').slice(0, 8), name: c.name.trim().slice(0, 40), hidden: !!c.hidden, upd: Number(c.upd) || 0 } : null;
+  ? { id: c.id, type: c.type, icon: String(c.icon || '•').slice(0, 8), name: c.name.trim().slice(0, 40), hidden: !!c.hidden, upd: Number(c.upd) || 0, ...(c.own ? { own: true } : {}) } : null;
 const cleanPerson = p => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim()
-  ? { id: p.id, name: p.name.trim().slice(0, 40), hidden: !!p.hidden, upd: Number(p.upd) || 0, ...(p.demo ? { demo: true } : {}) } : null;
+  ? { id: p.id, name: p.name.trim().slice(0, 40), hidden: !!p.hidden, upd: Number(p.upd) || 0, ...(Array.isArray(p.cats) ? { cats: p.cats.filter(x => typeof x === 'string').slice(0, 500) } : {}), ...(p.demo ? { demo: true } : {}) } : null;
 const cleanRec = r => r && typeof r.id === 'string' && typeof r.cat === 'string' && Number.isSafeInteger(r.cents) && r.cents > 0 && validDate(r.date)
   ? { id: r.id, cat: r.cat, person: String(r.person || ''), cents: r.cents, cur: cleanCur(r.cur), rate: cleanRate(r.rate), date: r.date, note: String(r.note || '').slice(0, 120), upd: Number(r.upd) || 0, ...(r.demo ? { demo: true } : {}) } : null;
 const list = (a, clean) => (Array.isArray(a) ? a : []).map(clean).filter(Boolean);
@@ -150,12 +150,17 @@ const P = {
 /** Záznamy vybranej osoby, alebo všetkých. */
 const shown = () => ui.person ? db.recs.filter(r => r.person === ui.person) : db.recs;
 const personName = id => db.persons.find(p => p.id === id)?.name || 'Neznámá osoba';
+/** Kategórie, ktoré si osoba zvolila; kým nič nezmenila, má predvolené. Samotné kategórie sú spoločné, aby fungovali súčty. */
+const catsOf = id => {
+  const own = db.persons.find(p => p.id === id)?.cats;
+  return own ? own.map(c => catMap.get(c)).filter(Boolean) : db.cats.filter(c => !c.hidden && !c.own);
+};
 const activePersons = () => db.persons.filter(p => !p.hidden);
 const inPeriod = (unit, k) => shown().filter(r => P[unit].key(r.date) === k);
 
 /* ---------- Stav obrazovky ---------- */
 const ui = {
-  tab: 'home', month: today().slice(0, 7), type: '', q: '', person: '', house: '',
+  tab: 'home', month: today().slice(0, 7), type: '', q: '', person: '', house: '', catType: 'vydavok', catPerson: '',
   unit: 'm', count: 6, a: null, b: null, cmp: 'out', trend: 'potraviny', picks: {},
 };
 const ICONS = {
@@ -257,6 +262,8 @@ const seg = (key, items, cur) => items.map(([v, n]) => `<button type="button" da
 function viewCharts() {
   const u = P[ui.unit], now = u.key(today());
   ui.a ??= now; ui.b ??= u.shift(now, -1);
+  const use = new Set([...activePersons().filter(p => !ui.person || p.id === ui.person).flatMap(p => catsOf(p.id).map(c => c.id)), ...shown().map(r => r.cat)]), offered = db.cats.filter(c => use.has(c.id));
+  if (!use.has(ui.trend) && offered.length) ui.trend = offered[0].id;
   const keys = Array.from({ length: 24 }, (_, i) => u.shift(now, -i));
   const pick = (name, cur, label) => `<select data-set="${name}" aria-label="${label}">${keys.map(k => opt(k, u.long(k), cur)).join('')}</select>`;
   return `<h1>Grafy</h1>${personBar()}
@@ -268,7 +275,7 @@ function viewCharts() {
     <select data-set="cmp" aria-label="Co porovnat">${[['out', 'Vše, co odešlo'], ...Object.entries(TYPES).map(([k, t]) => [k, t.many])].map(([k, n]) => opt(k, n, ui.cmp)).join('')}</select>
     ${compare()}</section>
   <section class="card"><h2>Vývoj jedné kategorie</h2>
-    <select data-set="trend" aria-label="Kategorie" style="margin-top:8px">${Object.entries(TYPES).map(([k, t]) => `<optgroup label="${t.many}">${db.cats.filter(c => c.type === k && (!c.hidden || db.recs.some(r => r.cat === c.id))).map(c => opt(c.id, `${c.icon} ${c.name}`, ui.trend)).join('')}</optgroup>`).join('')}</select>
+    <select data-set="trend" aria-label="Kategorie" style="margin-top:8px">${Object.entries(TYPES).map(([k, t]) => `<optgroup label="${t.many}">${offered.filter(c => c.type === k).map(c => opt(c.id, `${c.icon} ${c.name}`, ui.trend)).join('')}</optgroup>`).join('')}</select>
     <div id="c-trend"></div></section>`;
 }
 function compare() {
@@ -362,15 +369,23 @@ function viewMore() {
     <button class="btn" data-act="rate">${rateText(db.rate)} – změnit</button></section>
   <section class="card"><h2>Počáteční stav</h2><p class="sub">Kolik peněz máte před prvním záznamem (hotovost a účet). Přičte se k částce „V kase celkem“.</p>
     <button class="btn" data-act="start">${moneyIn(db.start, db.startCur)} – změnit</button></section>
-  <section class="card"><h2>Kategorie</h2>${Object.entries(TYPES).map(([k, t]) => `<details><summary>${t.many}</summary><div class="list">
-    ${db.cats.filter(c => c.type === k && !c.hidden).map(c => `<button class="rec" data-act="cat" data-v="${esc(c.id)}"><span class="ico">${esc(c.icon)}</span><span class="txt"><span>${esc(c.name)}</span></span><span class="sub">Upravit</span></button>`).join('')}
-    </div><button class="btn" data-act="cat-new" data-v="${k}">+ Přidat kategorii</button></details>`).join('')}</section>
+  ${catCard()}
   <section class="card"><h2>Záloha</h2><p class="sub">${inCloud() ? 'Data domácnosti jsou na internetu i v telefonu. Záloha je kopie pro jistotu.' : 'Data jsou jen v tomto zařízení. Jednou za čas si uložte zálohu, třeba do e-mailu nebo na disk.'}<br>
     ${last ? `Poslední záloha: ${new Date(last).toLocaleDateString('cs')}` : 'Zatím bez zálohy.'}</p>
     <button class="btn main" data-act="backup">Uložit zálohu</button>
     <button class="btn" data-act="restore">Načíst zálohu</button>
     <p class="sub" style="margin-top:8px">Načtení data doplní, nic nesmaže.</p>
     <button class="btn" data-act="csv">Tabulka pro Excel (CSV)</button></section>`;
+}
+/** Komu sa práve upravuje zoznam kategórií. */
+const catPerson = () => [ui.catPerson, myPerson(), localStorage.getItem(KEY + '-osoba')].find(id => activePersons().some(p => p.id === id)) || (activePersons()[0] || db.persons[0]).id;
+function catCard() {
+  const who = catPerson(), ps = activePersons();
+  return `<section class="card"><h2>Kategorie</h2><p class="sub">${ps.length > 1 ? 'Každá osoba má vlastní seznam. ' : ''}Klepnutím kategorii přejmenujete nebo odstraníte.</p>
+    ${ps.length > 1 ? `<select data-set="catPerson" aria-label="Čí kategorie" style="margin-top:10px">${ps.map(p => opt(p.id, p.name, who)).join('')}</select>` : ''}
+    <div class="seg types" style="margin:10px 0">${seg('cat-type', Object.entries(TYPES).map(([k, t]) => [k, t.many]), ui.catType)}</div>
+    <div class="list">${catsOf(who).filter(c => c.type === ui.catType).map(c => `<button class="rec" data-act="cat" data-v="${esc(c.id)}"><span class="ico">${esc(c.icon)}</span><span class="txt"><span>${esc(c.name)}</span></span><span class="sub">Upravit</span></button>`).join('') || '<p class="sub">Zatím žádná kategorie.</p>'}</div>
+    <button class="btn" data-act="cat-new">+ Přidat kategorii</button></section>`;
 }
 async function saveFile(name, type, text) {
   const file = new File([text], name, { type });
@@ -414,17 +429,18 @@ function restore(text) {
 
 /* ---------- Formuláre ---------- */
 const sheet = $('#sheet');
-let form = null, onSave = null;
+let form = null, onSave = null, onBack = null;
 const head = t => `<div class="sheet-head"><h2>${t}</h2><button type="button" class="x" data-act="close" aria-label="Zavřít">×</button></div>`;
-function openSheet(html, save) {
-  onSave = save;
+function openSheet(html, save, back = null) {
+  onSave = save; onBack = back;
   sheet.innerHTML = `<form novalidate>${html}</form>`;
   if (!sheet.open) sheet.showModal();
 }
 const fail = msg => { sheet.querySelector('.err').textContent = msg; };
 const centsText = c => c ? (c / 100).toFixed(c % 100 ? 2 : 0).replace('.', ',') : '';
 
-function openRecord(r) {
+/** draft = rozpísaný záznam, ku ktorému sa vraciame po pridaní kategórie. */
+function openRecord(r, draft) {
   const last = localStorage.getItem(KEY + '-osoba'), ps = activePersons();
   form = r ? { id: r.id, type: typeOf(r), cat: r.cat, person: r.person, cur: r.cur, rate: r.rate } : { id: null, cur: db.cur, rate: db.rate, person: [ui.person, inCloud() ? myPerson() : last].find(id => ps.some(p => p.id === id)) || ps[0]?.id || db.persons[0].id, type: TYPES[ui.type] && ui.tab === 'recs' ? ui.type : 'vydavok', cat: null };
   openSheet(`${head(r ? 'Upravit záznam' : 'Nový záznam')}
@@ -436,8 +452,14 @@ function openRecord(r) {
     <label class="f">Poznámka<input type="text" id="f-note" maxlength="120" autocomplete="off" placeholder="nepovinné" value="${esc(r?.note || '')}"></label></div>
     <p class="err" role="alert"></p><button class="btn main">Uložit</button>
     ${r ? '<button type="button" class="btn del" data-act="del">Smazat záznam</button>' : ''}`, saveRecord);
+  if (draft) { form = draft.form; for (const k of ['sum', 'date', 'note']) $('#f-' + k).value = draft[k]; }
   drawForm();
-  if (!r) $('#f-sum').focus();
+  if (!r && !draft) $('#f-sum').focus();
+}
+/** Ponuka osoby, ktorej záznam patrí; pri úprave aj pôvodná kategória, hoci ju už v zozname nemá. */
+function formCats() {
+  const mine = catsOf(form.person).filter(c => c.type === form.type), now = catMap.get(form.cat);
+  return now && now.type === form.type && !mine.includes(now) ? [now, ...mine] : mine;
 }
 function drawForm() {
   $('#f-types').innerHTML = seg('f-type', Object.entries(TYPES).map(([k, t]) => [k, t.one]), form.type);
@@ -446,8 +468,8 @@ function drawForm() {
   $('#f-who').innerHTML = ps.length < 2 ? '' : `<div class="people" role="group" aria-label="Osoba">${ps.map(p => `<button type="button" data-act="f-person" data-v="${esc(p.id)}" aria-pressed="${p.id === form.person}">${esc(p.name)}</button>`).join('')}</div>`;
   drawConv();
   $('#f-hint').textContent = TYPES[form.type].hint;
-  $('#f-cats').innerHTML = db.cats.filter(c => c.type === form.type && (!c.hidden || c.id === form.cat)).map(c =>
-    `<button type="button" data-act="f-cat" data-v="${esc(c.id)}" aria-pressed="${c.id === form.cat}"><span>${esc(c.icon)}</span>${esc(c.name)}</button>`).join('');
+  $('#f-cats').innerHTML = formCats().map(c =>
+    `<button type="button" data-act="f-cat" data-v="${esc(c.id)}" aria-pressed="${c.id === form.cat}"><span>${esc(c.icon)}</span>${esc(c.name)}</button>`).join('') + '<button type="button" data-act="f-cat-new"><span>＋</span>Přidat</button>';
 }
 /** Pod sumou v druhej mene ukáže prepočet. */
 function drawConv() {
@@ -473,20 +495,41 @@ function deleteRecord() {
   sheet.close();
   toast('Záznam smazán.', () => commit(() => { db.recs.push(old); }));
 }
-function openCat(c, type) {
+/** Formulár kategórie osoby who; done(id) sa zavolá po uložení, back pri zatvorení bez uloženia. */
+function openCat(c, type, who, done = () => sheet.close(), back = null) {
   openSheet(`${head(c ? 'Upravit kategorii' : `Nová kategorie: ${TYPES[type].many}`)}
-    <label class="f">Název<input type="text" id="c-name" maxlength="40" autocomplete="off" value="${esc(c?.name || '')}"></label>
-    <label class="f">Obrázek (emoji z klávesnice)<input type="text" id="c-icon" maxlength="8" autocomplete="off" value="${esc(c?.icon || '⭐')}"></label>
+    <div class="cat-new"><span id="c-icon" aria-hidden="true">${esc(c?.icon || ICON_DEFAULT[type])}</span>
+    <label class="f">Název<input type="text" id="c-name" maxlength="40" autocomplete="off" value="${esc(c?.name || '')}"></label></div>
+    <p class="sub hint">Ikona se vybere sama podle názvu.</p>
     <p class="err" role="alert"></p><button class="btn main">Uložit</button>
-    ${c ? '<button type="button" class="btn del" data-act="cat-del">Odstranit z nabídky</button><p class="sub hint">Staré záznamy v této kategorii zůstanou.</p>' : ''}`, () => {
-    const name = $('#c-name').value.trim(), icon = $('#c-icon').value.trim() || '⭐';
+    ${c ? '<button type="button" class="btn del" data-act="cat-del">Odstranit ze seznamu</button><p class="sub hint">Staré záznamy v této kategorii zůstanou.</p>' : ''}`, () => {
+    const name = $('#c-name').value.trim();
     if (!name) return fail('Zadejte název');
-    if (db.cats.some(x => x.id !== c?.id && !x.hidden && x.type === (c?.type || type) && plain(x.name) === plain(name))) return fail('Taková kategorie už existuje');
-    commit(() => { if (c) Object.assign(catMap.get(c.id), { name, icon, upd: Date.now() }); else db.cats.push({ id: uid(), type, icon, name, hidden: false, upd: Date.now() }); });
-    sheet.close();
-  });
-  form = { catId: c?.id };
+    if (catsOf(who).some(x => x.id !== c?.id && x.type === type && plain(x.name) === plain(name))) return fail('Takovou kategorii už máte');
+    done(saveCat(who, c && catMap.get(c.id), type, name));
+  }, back);
+  form = { catId: c?.id, who, catType: type };
+  if (!c) $('#c-name').focus();
 }
+/** Pridá alebo premenuje kategóriu iba tejto osobe a vráti jej id. */
+function saveCat(who, c, type, name) {
+  const same = db.cats.find(x => x.id !== c?.id && x.type === type && plain(x.name) === plain(name));
+  const shared = c && (db.recs.some(r => r.cat === c.id && r.person !== who) || activePersons().some(p => p.id !== who && catsOf(p.id).includes(c)));
+  const now = Date.now();
+  let id = same?.id;
+  commit(() => {
+    // Kategóriu, ktorú nepoužíva nikto iný, stačí premenovať.
+    if (c && !same && (!shared || plain(c.name) === plain(name))) { Object.assign(c, { name, icon: iconFor(name, type), upd: now }); id = c.id; return; }
+    // Inak dostane osoba vlastnú (alebo už existujúcu rovnakého mena) a jej záznamy sa presunú; ostatným sa nič nezmení.
+    const ids = catsOf(who).map(x => x.id);
+    if (!id) { id = uid(); db.cats.push({ id, type, icon: iconFor(name, type), name, hidden: false, upd: now, own: true }); }
+    if (c) { ids.splice(ids.indexOf(c.id), 1, id); for (const r of db.recs) if (r.cat === c.id && r.person === who) Object.assign(r, { cat: id, upd: now }); } else ids.push(id);
+    Object.assign(db.persons.find(p => p.id === who), { cats: [...new Set(ids)], upd: now });
+  });
+  return id;
+}
+/** Nastaví osobe zoznam kategórií. */
+const setCats = (who, ids) => commit(() => { Object.assign(db.persons.find(p => p.id === who), { cats: ids, upd: Date.now() }); });
 function openStart() {
   openSheet(`${head('Počáteční stav')}<div class="amount"><input id="s-sum" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Počáteční stav " value="${db.start < 0 ? '−' : ''}${centsText(Math.abs(db.start))}"><span class="seg cur" id="f-cur"></span></div>
     <p class="err" role="alert"></p><button class="btn main">Uložit</button>`, () => {
@@ -745,12 +788,17 @@ const actions = {
   new: () => openRecord(),
   edit: v => openRecord(db.recs.find(r => r.id === v)),
   del: deleteRecord,
-  close: () => sheet.close(),
+  close: () => onBack ? onBack() : sheet.close(),
   'f-type': v => { if (form.type !== v) { form.type = v; form.cat = null; } drawForm(); },
   'f-cat': v => { form.cat = v; fail(''); drawForm(); },
-  cat: v => openCat(catMap.get(v)),
-  'cat-new': v => openCat(null, v),
-  'cat-del': () => { const c = catMap.get(form.catId); commit(() => { c.hidden = true; c.upd = Date.now(); }); sheet.close(); toast('Kategorie odstraněna.', () => commit(() => { Object.assign(catMap.get(c.id), { hidden: false, upd: Date.now() }); })); },
+  cat: v => openCat(catMap.get(v), catMap.get(v).type, catPerson()),
+  'cat-new': () => openCat(null, ui.catType, catPerson()),
+  'cat-del': () => {
+    const { catId, who } = form, before = catsOf(who).map(c => c.id);
+    setCats(who, before.filter(id => id !== catId));
+    sheet.close();
+    toast('Kategorie odstraněna.', () => setCats(who, before));
+  },
   start: openStart,
   backup, restore: () => $('#file').click(),
   csv: () => saveFile(`domaci-kasa-${today()}.csv`, 'text/csv', csv()),
@@ -767,7 +815,13 @@ const actions = {
   rate: openRate,
   'f-cur': v => { form.cur = v; drawForm(); },
   's-cur': v => { form.cur = v; $('#f-cur').innerHTML = seg('s-cur', Object.entries(CURRENCIES).map(([k, c]) => [k, c[0]]), v); },
-  'f-person': v => { form.person = v; drawForm(); },
+  'f-person': v => { form.person = v; if (!form.id && !catsOf(v).some(c => c.id === form.cat)) form.cat = null; drawForm(); },
+  'f-cat-new': () => {
+    const draft = { form, sum: $('#f-sum').value, date: $('#f-date').value, note: $('#f-note').value };
+    const back = cat => openRecord(db.recs.find(r => r.id === draft.form.id), { ...draft, form: { ...draft.form, ...(cat ? { cat } : {}) } });
+    openCat(null, form.type, form.person, back, () => back());
+  },
+  'cat-type': v => { ui.catType = v; const y = scrollY; render(); scrollTo(0, y); },
   ...cloudActions,
 };
 document.addEventListener('click', e => {
@@ -783,7 +837,7 @@ document.addEventListener('change', e => {
   ui[k] = k === 'count' ? +e.target.value : e.target.value;
   const y = scrollY; render(); scrollTo(0, y);
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; $('#recs').innerHTML = recList(); } if (e.target.id === 'f-sum') drawConv(); });
+document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; $('#recs').innerHTML = recList(); } if (e.target.id === 'f-sum') drawConv(); if (e.target.id === 'c-name') $('#c-icon').textContent = iconFor(e.target.value, form.catType); });
 document.addEventListener('submit', e => { const f = e.target.dataset.form; if (f) { e.preventDefault(); cloudForms[f](e.target); } });
 sheet.addEventListener('submit', e => { e.preventDefault(); onSave(); });
 $('#file').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(await f.text()); });

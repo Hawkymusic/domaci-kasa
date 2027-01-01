@@ -12,4 +12,4 @@ Jednoduchá appka na príjmy a výdavky domácnosti (Android, iPhone, Mac). Bez 
 
 Návod pre používateľa: `navod.html` (v appke **Více → Návod k použití**).
 
-Súbory: `app.js` logika, `style.css` vzhľad, `cloud.js` účty a domácnosť, `firestore.rules` práva prístupu, `sw.js` offline režim, `icons/` ikony.
+Súbory: `app.js` logika, `ikony.js` ikony kategórií podľa názvu, `style.css` vzhľad, `cloud.js` účty a domácnosť, `firestore.rules` práva prístupu, `sw.js` offline režim, `icons/` ikony.
