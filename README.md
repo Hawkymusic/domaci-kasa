@@ -1,9 +1,10 @@
 # Domácí kasa
 
-Jednoduchá appka na príjmy a výdavky domácnosti (Android, iPhone, Mac). Bez reklám, bez účtu, bez servera s údajmi.
+Jednoduchá appka na príjmy a výdavky domácnosti (Android, iPhone, Mac). Bez reklám. Účet je voliteľný: bez neho sú údaje iba v zariadení, s ním v spoločnej domácnosti (Firebase).
 
-- Údaje sú uložené iba v zariadení. Zálohujte cez **Více → Uložit zálohu**.
-- Appka je v češtine, predvolená mena je CZK; mení sa cez **Více → Měna** (sumy sa neprepočítavajú).
+- Spoločná domácnosť sa zapína podľa `NASTAVENIE-FIREBASE.md`.
+- Zálohujte cez **Více → Uložit zálohu**.
+- Appka je v češtine, predvolená mena je CZK; zapisovať sa dá aj v EUR, kurz (24,5) sa mení cez **Více → Měna a kurz**.
 - Na inštaláciu do telefónu musí byť tento priečinok na webe s **https** (napr. GitHub Pages, Netlify). Na webe je len prázdna appka, nie vaše záznamy.
 - Android: otvoriť adresu v Chrome → ⋮ → Pridať na plochu / Nainštalovať.
 - iPhone: otvoriť v Safari → Zdieľať → Pridať na plochu. Zapisovať až v appke z plochy.
@@ -11,4 +12,4 @@ Jednoduchá appka na príjmy a výdavky domácnosti (Android, iPhone, Mac). Bez 
 
 Návod pre používateľa: `navod.html` (v appke **Více → Návod k použití**).
 
-Súbory: `app.js` logika, `style.css` vzhľad, `sw.js` offline režim, `icons/` ikony.
+Súbory: `app.js` logika, `style.css` vzhľad, `cloud.js` účty a domácnosť, `firestore.rules` práva prístupu, `sw.js` offline režim, `icons/` ikony.

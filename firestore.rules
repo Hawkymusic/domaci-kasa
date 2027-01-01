@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function home(hid) { return /databases/$(database)/documents/households/$(hid); }
+    function mine(hid) { return /databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid); }
+    function isMember(hid) { return request.auth != null && exists(mine(hid)); }
+    // pri zápise platí stav po celej dávke, aby sa dala domácnosť založiť naraz
+    function canWrite(hid) { return request.auth != null && existsAfter(mine(hid)); }
+    function text(v, max) { return v is string && v.size() <= max; }
+
+    // zoznam domácností používateľa
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // kód → domácnosť; kód sa dá len overiť, nie vypísať
+    match /codes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && code.matches('^[A-Z2-9]{10}$')
+        && request.resource.data.keys().hasOnly(['hid'])
+        && getAfter(home(request.resource.data.hid)).data.owner == request.auth.uid
+        && getAfter(home(request.resource.data.hid)).data.code == code;
+      allow delete: if request.auth != null && get(home(resource.data.hid)).data.owner == request.auth.uid;
+    }
+
+    match /households/{hid} {
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'code', 'owner', 'cur', 'rate', 'start', 'startCur'])
+          && text(d.name, 40) && d.cur in ['CZK', 'EUR'] && d.startCur in ['CZK', 'EUR']
+          && d.rate is number && d.rate > 0 && d.start is int;
+      }
+      allow get: if isMember(hid);
+      allow create: if canWrite(hid) && request.resource.data.owner == request.auth.uid && valid();
+      allow update: if isMember(hid) && valid()
+        && request.resource.data.owner == resource.data.owner
+        && (request.resource.data.code == resource.data.code || resource.data.owner == request.auth.uid);
+
+      match /members/{uid} {
+        allow read: if isMember(hid);
+        // pripojiť sa dá iba s aktuálnym kódom a iba za seba
+        allow create: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['code', 'name', 'person'])
+          && text(request.resource.data.name, 80)
+          && request.resource.data.code == getAfter(home(hid)).data.code;
+        allow update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['code', 'name', 'person'])
+          && text(request.resource.data.name, 80)
+          && (request.resource.data.code == resource.data.code
+            || request.resource.data.code == get(home(hid)).data.code);
+        // správca sa nedá odobrať, inak by domácnosť ostala bez správcu
+        allow delete: if request.auth != null && uid != get(home(hid)).data.owner
+          && (request.auth.uid == uid || request.auth.uid == get(home(hid)).data.owner);
+      }
+      match /persons/{id} {
+        allow read: if isMember(hid);
+        allow create, update: if canWrite(hid) && text(request.resource.data.name, 40);
+      }
+      match /cats/{id} {
+        allow read: if isMember(hid);
+        allow create, update: if canWrite(hid) && text(request.resource.data.name, 40)
+          && request.resource.data.type in ['prijem', 'naklad', 'vydavok', 'strata'];
+      }
+      match /recs/{id} {
+        allow read, delete: if isMember(hid);
+        allow create, update: if canWrite(hid)
+          && request.resource.data.cents is int && request.resource.data.cents > 0
+          && request.resource.data.cur in ['CZK', 'EUR'] && request.resource.data.rate is number && request.resource.data.rate > 0
+          && text(request.resource.data.note, 120) && text(request.resource.data.date, 10)
+          && text(request.resource.data.cat, 60) && text(request.resource.data.person, 60);
+      }
+    }
+  }
+}
